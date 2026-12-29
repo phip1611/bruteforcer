@@ -1,4 +1,4 @@
-use crate::args::CliArgs;
+use crate::args::{CliArgs, HashingAlgo};
 use libbruteforce::symbols;
 
 #[derive(Debug)]
@@ -7,34 +7,27 @@ pub struct ProgramOptions {
     pub min_len: u32,
     pub max_len: u32,
     pub alphabet: Box<[char]>,
-    pub algo_name: String,
+    pub hashing_algo: HashingAlgo,
     pub fair_mode: bool,
 }
 
-impl ProgramOptions {
-    pub fn from(args: &CliArgs) -> ProgramOptions {
-        ProgramOptions {
-            value_to_crack: args.input_to_crack.as_ref().unwrap().to_string(),
-            min_len: args.min_len.or(Option::from(0)).unwrap(),
-            max_len: args.max_len.or(Option::from(8)).unwrap(),
-            alphabet: ProgramOptions::build_alphabet(&args),
-            algo_name: args
-                .hashing_algo
-                .as_ref()
-                .map(|s| s.to_string())
-                .or(Option::from("identity".to_string()))
-                .unwrap(),
+impl From<&CliArgs> for ProgramOptions {
+    fn from(args: &CliArgs) -> Self {
+        Self {
+            value_to_crack: args.input_to_crack.clone(),
+            min_len: args.min_len,
+            max_len: args.max_len,
+            alphabet: Self::build_alphabet(args),
+            hashing_algo: args.hashing_algo,
             fair_mode: args.flag_fair_mode,
         }
     }
+}
 
+impl ProgramOptions {
     fn build_alphabet(args: &CliArgs) -> Box<[char]> {
-        if args.custom_alphabet.is_some() {
-            let mut chars = vec![];
-            let ca = args.custom_alphabet.as_ref();
-            let ca = ca.unwrap();
-            ca.chars().for_each(|c| chars.push(c));
-            chars.into_boxed_slice()
+        if let Some(ca) = &args.custom_alphabet {
+            ca.chars().collect::<Vec<_>>().into_boxed_slice()
         } else {
             let mut builder = symbols::Builder::new();
             if args.flag_lowercase_letters {
