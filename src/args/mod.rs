@@ -1,89 +1,99 @@
-pub fn analyze_args(args: Vec<String>) -> Option<CliArgs> {
-    if args.is_empty() {
-        return None;
-    }
+use clap::{Parser, ValueEnum};
+use libbruteforce::symbols::{
+    ALL_OTHER_SPECIAL_CHARS, COMMON_SPECIAL_CHARS, LC_UMLAUTS, UC_UMLAUTS,
+};
 
-    let mut cli_args = CliArgs::new();
-    let mut i = 0;
-    for arg in args {
-        if "-L".eq(&arg) {
-            cli_args.flag_uppercase_letters = true;
-        } else if "-l".eq(&arg) {
-            cli_args.flag_lowercase_letters = true;
-        } else if "-d".eq(&arg) {
-            cli_args.flag_digits = true;
-        } else if "-U".eq(&arg) {
-            cli_args.flag_uppercase_umlauts = true;
-        } else if "-u".eq(&arg) {
-            cli_args.flag_lowercase_umlauts = true;
-        } else if "-S".eq(&arg) {
-            cli_args.flag_all_special_chars = true;
-            cli_args.flag_common_special_chars = true;
-        } else if "-s".eq(&arg) {
-            cli_args.flag_common_special_chars = true;
-        } else if "-h".eq(&arg) {
-            cli_args.flag_show_help = true;
-        } else if "-f".eq(&arg) {
-            cli_args.flag_fair_mode = true;
-        } else if arg.starts_with("-A=") {
-            let chars = &arg["-A=".len()..];
-            cli_args.custom_alphabet = Some(String::from(chars));
-        } else if i == 0 {
-            i += 1;
-            cli_args.input_to_crack = Some(arg);
-        } else if i == 1 {
-            i += 1;
-            cli_args.hashing_algo = Some(arg);
-        } else if i == 2 {
-            i += 1;
-            cli_args.max_len = Some(arg.parse::<u32>().expect("Must be a number!"));
-        } else if i == 3 {
-            i += 1;
-            cli_args.min_len = Some(arg.parse::<u32>().expect("Must be a number!"));
-        }
-    }
-
-    Some(cli_args)
+/// Supported hashing algorithms applied to each candidate during brute-forcing.
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum HashingAlgo {
+    /// Plain text comparison without hashing.
+    #[default]
+    Identity,
+    /// MD5 hashing algorithm.
+    Md5,
+    /// SHA-1 hashing algorithm.
+    Sha1,
+    /// SHA-256 hashing algorithm.
+    Sha256,
 }
 
-/// Struct that represents every possible value/flag you can pass to the program to
-/// further analyze what's to do in a next step.
-#[derive(Debug)]
+fn build_after_help() -> String {
+    format!(
+        "Umlauts lower case:\n{LC_UMLAUTS:?}\n\
+         Umlauts upper case:\n{UC_UMLAUTS:?}\n\
+         Common special chars:\n{COMMON_SPECIAL_CHARS:?}\n\
+         All other special chars:\n{ALL_OTHER_SPECIAL_CHARS:?}"
+    )
+}
+
+/// Struct that represents every possible value/flag you can pass to the program.
+#[derive(Debug, Parser)]
+#[command(
+    version,
+    about = "A CLI program written in Rust to brute force hashes using libbruteforce",
+    after_help = build_after_help()
+)]
 pub struct CliArgs {
-    pub input_to_crack: Option<String>,
-    pub hashing_algo: Option<String>,
-    pub max_len: Option<u32>,
-    pub min_len: Option<u32>,
-    /// String with all the chars that should be used
-    pub custom_alphabet: Option<String>,
-    pub flag_show_help: bool,
-    pub flag_lowercase_letters: bool,
-    pub flag_uppercase_letters: bool,
-    pub flag_lowercase_umlauts: bool,
-    pub flag_uppercase_umlauts: bool,
-    pub flag_digits: bool,
-    pub flag_common_special_chars: bool,
-    pub flag_all_special_chars: bool,
-    pub flag_fair_mode: bool,
-}
+    /// Target hash or plain text string to crack.
+    #[arg(value_name = "INPUT_TO_CRACK")]
+    pub input_to_crack: String,
 
-impl CliArgs {
-    fn new() -> CliArgs {
-        CliArgs {
-            input_to_crack: None,
-            hashing_algo: None,
-            max_len: None,
-            min_len: None,
-            custom_alphabet: None,
-            flag_show_help: false,
-            flag_lowercase_letters: false,
-            flag_uppercase_letters: false,
-            flag_lowercase_umlauts: false,
-            flag_uppercase_umlauts: false,
-            flag_digits: false,
-            flag_common_special_chars: false,
-            flag_all_special_chars: false,
-            flag_fair_mode: false,
-        }
-    }
+    /// Hashing algorithm applied to every candidate before comparing to the target.
+    #[arg(
+        value_enum,
+        ignore_case = true,
+        default_value_t = HashingAlgo::Identity,
+        value_name = "HASHING_ALGO"
+    )]
+    pub hashing_algo: HashingAlgo,
+
+    /// Maximum length of the password.
+    #[arg(default_value_t = 8, value_name = "MAX_LEN")]
+    pub max_len: u32,
+
+    /// Minimum length of the password.
+    #[arg(default_value_t = 0, value_name = "MIN_LEN")]
+    pub min_len: u32,
+
+    /// Custom alphabet with all characters to use (if set, other character flags are ignored).
+    #[arg(
+        short = 'A',
+        long = "alphabet",
+        value_name = "CHARACTERS",
+        allow_hyphen_values = true,
+        value_parser = clap::builder::NonEmptyStringValueParser::new()
+    )]
+    pub custom_alphabet: Option<String>,
+
+    /// Use lower case letters (a-z).
+    #[arg(short = 'l', long = "lowercase-letters")]
+    pub flag_lowercase_letters: bool,
+
+    /// Use capital letters (A-Z).
+    #[arg(short = 'L', long = "uppercase-letters")]
+    pub flag_uppercase_letters: bool,
+
+    /// Use lower case umlauts (ä-ü).
+    #[arg(short = 'u', long = "lowercase-umlauts")]
+    pub flag_lowercase_umlauts: bool,
+
+    /// Use capital umlauts (Ä-Ü).
+    #[arg(short = 'U', long = "uppercase-umlauts")]
+    pub flag_uppercase_umlauts: bool,
+
+    /// Use digits (0-9).
+    #[arg(short = 'd', long = "digits")]
+    pub flag_digits: bool,
+
+    /// Use common special chars on QWERTZ keyboards.
+    #[arg(short = 's', long = "common-special-chars")]
+    pub flag_common_special_chars: bool,
+
+    /// Use all special chars on QWERTZ keyboards.
+    #[arg(short = 'S', long = "all-special-chars")]
+    pub flag_all_special_chars: bool,
+
+    /// Fair mode (use n-1 threads).
+    #[arg(short = 'f', long = "fair-mode")]
+    pub flag_fair_mode: bool,
 }
